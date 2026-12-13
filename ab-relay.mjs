@@ -47,6 +47,13 @@ const COARENA_UPSTREAM = 'https://coarena.ai/api';
  * 仅这三条白名单，不开放任意 host。 */
 const NOTRACK_API_UPSTREAM = 'https://api.notrack.ai';
 const NOTRACK_WEB_UPSTREAM = 'https://notrack.ai';
+/* 2026-12-14 新增：Fish Audio 出口。
+ * 原因：CN 侧到 api.fish.audio 被 RST（104.18.0.100 / 104.18.1.100 均 ECONNRESET），
+ *       必须经中转。Worker 也能转，但 Worker 有 100 秒硬限制、响应整体缓冲，
+ *       且本机到 CF 边缘有约 8% 连接失败率。
+ *       本容器 180 秒超时 + 全程 pipe（真流式透传），且域名不经 CF 边缘。
+ * 路径映射：/fish/v1/* -> https://api.fish.audio/v1/* */
+const FISH_UPSTREAM = 'https://api.fish.audio';
 const UPSTREAM_TIMEOUT_MS = 180000;
 
 /* 转发前需要剥离的请求头：host 会被重写；x-proxy-key 是本次中转的鉴权头；
@@ -140,11 +147,14 @@ const server = http.createServer((req, res) => {
   } else if (u.startsWith('/notrack/site/')) {
     upstream = NOTRACK_WEB_UPSTREAM;
     fwdPath = u.slice('/notrack/site'.length);     /* /notrack/site/chat -> /chat */
+  } else if (u.startsWith('/fish/')) {
+    upstream = FISH_UPSTREAM;
+    fwdPath = u.slice('/fish'.length);             /* /fish/v1/tts -> /v1/tts */
   } else if (u.startsWith('/v1/')) {
     upstream = AB_UPSTREAM;
     fwdPath = u;
   } else {
-    json(res, 403, { error: 'only /v1/*, /agnes/*, /coarena/* or /notrack/* allowed' });
+    json(res, 403, { error: 'only /v1/*, /agnes/*, /coarena/*, /notrack/* or /fish/* allowed' });
     return;
   }
 
@@ -161,5 +171,6 @@ server.listen(PORT, BIND, () => {
     + '  /v1/*->' + AB_UPSTREAM
     + '  /agnes/*->' + AGNES_UPSTREAM
     + '  /coarena/*->' + COARENA_UPSTREAM
-    + '  /notrack/*->' + NOTRACK_API_UPSTREAM + '|' + NOTRACK_WEB_UPSTREAM);
+    + '  /notrack/*->' + NOTRACK_API_UPSTREAM + '|' + NOTRACK_WEB_UPSTREAM
+    + '  /fish/*->' + FISH_UPSTREAM);
 });
