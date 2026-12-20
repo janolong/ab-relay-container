@@ -54,6 +54,10 @@ const NOTRACK_WEB_UPSTREAM = 'https://notrack.ai';
  *       本容器 180 秒超时 + 全程 pipe（真流式透传），且域名不经 CF 边缘。
  * 路径映射：/fish/v1/* -> https://api.fish.audio/v1/* */
 const FISH_UPSTREAM = 'https://api.fish.audio';
+/* 2026-12-20 新增：Muse 出口。
+ * 用途：从 Hetzner 机房 IP 访问 muse.ai，测试能否绕过 Meta 的 registrationBlocked。
+ * 路径映射：/muse/* -> https://muse.ai/* */
+const MUSE_UPSTREAM = 'https://muse.ai';
 const UPSTREAM_TIMEOUT_MS = 180000;
 
 /* 转发前需要剥离的请求头：host 会被重写；x-proxy-key 是本次中转的鉴权头；
@@ -150,11 +154,14 @@ const server = http.createServer((req, res) => {
   } else if (u.startsWith('/fish/')) {
     upstream = FISH_UPSTREAM;
     fwdPath = u.slice('/fish'.length);             /* /fish/v1/tts -> /v1/tts */
+  } else if (u.startsWith('/muse/')) {
+    upstream = MUSE_UPSTREAM;
+    fwdPath = u.slice('/muse'.length);             /* /muse/api/auth/... -> /api/auth/... */
   } else if (u.startsWith('/v1/')) {
     upstream = AB_UPSTREAM;
     fwdPath = u;
   } else {
-    json(res, 403, { error: 'only /v1/*, /agnes/*, /coarena/*, /notrack/* or /fish/* allowed' });
+    json(res, 403, { error: 'only /v1/*, /agnes/*, /coarena/*, /notrack/*, /fish/* or /muse/* allowed' });
     return;
   }
 
@@ -172,5 +179,6 @@ server.listen(PORT, BIND, () => {
     + '  /agnes/*->' + AGNES_UPSTREAM
     + '  /coarena/*->' + COARENA_UPSTREAM
     + '  /notrack/*->' + NOTRACK_API_UPSTREAM + '|' + NOTRACK_WEB_UPSTREAM
-    + '  /fish/*->' + FISH_UPSTREAM);
+    + '  /fish/*->' + FISH_UPSTREAM
+    + '  /muse/*->' + MUSE_UPSTREAM);
 });
